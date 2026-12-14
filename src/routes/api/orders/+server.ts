@@ -5,7 +5,7 @@ import { z } from 'zod';
 // CORS headers - allows your Vercel website to call this local CRM API
 const CORS_HEADERS = {
 	'Access-Control-Allow-Origin': '*',
-	'Access-Control-Allow-Methods': 'POST, OPTIONS',
+	'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 	'Access-Control-Allow-Headers': 'Content-Type',
 	'Access-Control-Max-Age': '86400'
 } as const;
@@ -63,6 +63,60 @@ export const OPTIONS: RequestHandler = () => {
 		status: 204,
 		headers: CORS_HEADERS
 	});
+};
+
+export const GET: RequestHandler = async () => {
+	try {
+		const supabase = getSupabaseAdmin();
+		const [ordersResult, customersResult, productsResult, notificationsResult] =
+			await Promise.all([
+				supabase.from('orders').select('*').order('created_at', { ascending: false }),
+				supabase.from('customers').select('*').order('created_at', { ascending: false }),
+				supabase.from('products').select('*').order('created_at', { ascending: false }),
+				supabase
+					.from('notifications')
+					.select('*')
+					.order('created_at', { ascending: false })
+					.limit(30)
+			]);
+
+		for (const result of [
+			ordersResult,
+			customersResult,
+			productsResult,
+			notificationsResult
+		]) {
+			if (result.error) {
+				throw new Error(result.error.message);
+			}
+		}
+
+		return new Response(
+			JSON.stringify({
+				success: true,
+				orders: ordersResult.data ?? [],
+				customers: customersResult.data ?? [],
+				products: productsResult.data ?? [],
+				notifications: notificationsResult.data ?? []
+			}),
+			{
+				status: 200,
+				headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+			}
+		);
+	} catch (err) {
+		console.error('CRM GET API error:', err);
+		return new Response(
+			JSON.stringify({
+				success: false,
+				error: err instanceof Error ? err.message : 'Failed to load CRM data'
+			}),
+			{
+				status: 500,
+				headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+			}
+		);
+	}
 };
 
 export const POST: RequestHandler = async ({ request }) => {

@@ -17,6 +17,7 @@ import type {
 	OrderStatus,
 	PaymentMethod,
 	Product,
+	ProductStatus,
 	ToastMessage
 } from '#lib/types/crm';
 import { formatINR, sanitizePhone } from '#lib/utils/formatters';
@@ -151,6 +152,108 @@ class CrmStore {
 		this.isLocked = loaded.locked;
 		this.hydrated = true;
 		document.documentElement.lang = this.settings.general.language;
+		void this.loadFromSupabase();
+	}
+
+	private async loadFromSupabase(): Promise<void> {
+		try {
+			const response = await fetch('/api/orders');
+			if (!response.ok) return;
+			const data = await response.json();
+			if (!data.success) return;
+
+			if (Array.isArray(data.orders)) {
+				this.orders = data.orders.map((row: Record<string, unknown>): Order => ({
+					id: String(row.id),
+					orderNumber: String(row.order_number),
+					createdAt: String(row.created_at),
+					updatedAt: String(row.updated_at ?? row.created_at),
+					customerId: String(row.customer_id),
+					customerName: String(row.customer_name),
+					mobile: String(row.mobile),
+					alternateMobile: row.alternate_mobile ? String(row.alternate_mobile) : undefined,
+					address: String(row.address),
+					city: String(row.city),
+					state: String(row.state),
+					pincode: String(row.pincode),
+					productId: String(row.product_id),
+					productName: String(row.product_name ?? 'Custom Product'),
+					productSku: String(row.product_sku ?? 'CUSTOM'),
+					unitPrice: Number(row.unit_price),
+					quantity: Number(row.quantity),
+					subtotal: Number(row.subtotal),
+					discount: Number(row.discount ?? 0),
+					deliveryCharges: Number(row.delivery_charges ?? 0),
+					grandTotal: Number(row.grand_total),
+					paymentMethod: row.payment_method as PaymentMethod,
+					status: row.status as OrderStatus,
+					notes: String(row.notes ?? ''),
+					timeline: [
+						{
+							id: `tl-${String(row.id)}`,
+							status: row.status as OrderStatus,
+							note: `Order ${String(row.order_number)} created.`,
+							timestamp: String(row.created_at),
+							actor: this.settings.admin.name
+						}
+					]
+				}));
+				storageService.saveOrders($state.snapshot(this.orders));
+			}
+
+			if (Array.isArray(data.customers)) {
+				this.customers = data.customers.map((row: Record<string, unknown>): Customer => ({
+					id: String(row.id),
+					name: String(row.name),
+					mobile: String(row.mobile),
+					alternateMobile: row.alternate_mobile ? String(row.alternate_mobile) : undefined,
+					address: String(row.address ?? ''),
+					city: String(row.city ?? ''),
+					state: String(row.state ?? ''),
+					pincode: String(row.pincode ?? ''),
+					notes: row.notes ? String(row.notes) : undefined,
+					createdAt: String(row.created_at)
+				}));
+				storageService.saveCustomers($state.snapshot(this.customers));
+			}
+
+			if (Array.isArray(data.products)) {
+				this.products = data.products.map((row: Record<string, unknown>): Product => ({
+					id: String(row.id),
+					name: String(row.name),
+					nameGu: String(row.name_gu ?? row.name),
+					sku: String(row.sku),
+					price: Number(row.price),
+					stock: Number(row.stock),
+					description: String(row.description ?? ''),
+					image: String(row.image ?? ''),
+					status: row.status as ProductStatus,
+					courseLabel: String(row.course_label ?? ''),
+					createdAt: String(row.created_at)
+				}));
+				storageService.saveProducts($state.snapshot(this.products));
+			}
+
+			if (Array.isArray(data.notifications)) {
+				this.notifications = data.notifications.map(
+					(row: Record<string, unknown>): AppNotification => ({
+						id: String(row.id),
+						title: String(row.title ?? ''),
+						titleGu: String(row.title_gu ?? ''),
+						message: String(row.message ?? ''),
+						messageGu: String(row.message_gu ?? ''),
+						type: row.type as AppNotification['type'],
+						read: Boolean(row.read),
+						createdAt: String(row.created_at),
+						link: row.link ? String(row.link) : undefined,
+						orderId: row.order_id ? String(row.order_id) : undefined
+					})
+				);
+				storageService.saveNotifications($state.snapshot(this.notifications));
+			}
+		} catch (err) {
+			console.error('Failed to load CRM data from Supabase:', err);
+		}
 	}
 
 	private persistOrders(): void {
