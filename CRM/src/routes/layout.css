@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+
+@layer base {
+	:root {
+		--color-primary: #17243a;
+		--color-secondary: #24364d;
+		--color-accent: #8b1e62;
+		--color-bg: #f5f7fb;
+		--color-surface: #ffffff;
+		--color-border: #e5e9f0;
+		--color-text-primary: #172033;
+		--color-text-secondary: #697586;
+		--color-success: #168a55;
+		--color-warning: #d69a25;
+		--color-danger: #d64545;
+		--color-info: #3975d7;
+	}
+
+	html {
+		font-family: 'Inter', 'Noto Sans Gujarati', system-ui, -apple-system, sans-serif;
+		color: var(--color-text-primary);
+		background-color: var(--color-bg);
+	}
+
+	body {
+		overflow-x: hidden;
+	}
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	background: #cbd5e1;
+	border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: #94a3b8;
+}
+
+/* Subtle enterprise animations respecting reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+/* Print styling for Invoices and Reports */
+@media print {
+	body {
+		background: #ffffff !important;
+		color: #000000 !important;
+	}
+
+	.no-print {
+		display: none !important;
+	}
+
+	.print-only {
+		display: block !important;
+	}
+}
