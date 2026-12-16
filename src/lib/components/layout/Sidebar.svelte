@@ -20,6 +20,7 @@
 	} from 'lucide-svelte';
 	import type { TranslationKey } from '#lib/i18n/translations';
 	import { crmStore } from '#lib/stores/crmStore.svelte';
+	import femoraMark from '#lib/assets/femora-mark.png';
 
 	interface NavItem {
 		key: TranslationKey;
@@ -159,21 +160,23 @@
 		<a
 			href="/dashboard"
 			onclick={closeMobile}
-			class="flex min-w-0 items-center gap-3"
+			class="flex min-w-0 items-center {crmStore.sidebarCollapsed
+				? 'justify-center'
+				: 'gap-2.5'}"
 		>
-			<div
-				class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#8B1E62] text-lg font-extrabold tracking-tight text-white shadow-sm"
-			>
-				C
-			</div>
 			{#if !crmStore.sidebarCollapsed || crmStore.mobileSidebarOpen}
-				<div class="min-w-0">
-					<div class="truncate text-[15px] font-bold tracking-tight text-white">
-						{crmStore.t('brand_name')}
+				<div class="flex h-12 items-center gap-2.5">
+					<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm">
+						<img src={femoraMark} alt="Femora" class="h-9 w-9 object-contain" />
 					</div>
-					<div class="truncate text-[11px] text-slate-400">
-						{crmStore.t('brand_subtitle')}
+					<div class="min-w-0 leading-none">
+						<div class="text-[19px] font-extrabold tracking-tight text-white">Femora</div>
+						<div class="mt-1 text-[9px] font-medium tracking-wide text-slate-400 uppercase">CRM</div>
 					</div>
+				</div>
+			{:else}
+				<div class="flex h-11 w-11 items-center justify-center rounded-xl bg-white p-1 shadow-sm">
+					<img src={femoraMark} alt="Femora" class="h-9 w-9 object-contain" />
 				</div>
 			{/if}
 		</a>

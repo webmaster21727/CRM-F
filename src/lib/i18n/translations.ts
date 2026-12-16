@@ -13,7 +13,7 @@ export const STATUS_ORDER: OrderStatus[] = [
 export const translations = {
 	gu: {
 		// Brand & Navigation
-		brand_name: 'Curvi More CRM',
+		brand_name: 'Femora CRM',
 		brand_subtitle: 'ઓર્ડર મેનેજમેન્ટ સિસ્ટમ',
 		nav_dashboard: 'ડેશબોર્ડ',
 		nav_new_orders: 'નવા ઓર્ડર',
@@ -57,7 +57,7 @@ export const translations = {
 		language_en: 'English',
 
 		// Page Headers
-		page_dashboard_title: 'Curvi More CRM',
+		page_dashboard_title: 'Femora CRM',
 		page_dashboard_desc: 'રીઅલ-ટાઇમ ઓર્ડર, વેચાણ અને ડિલિવરી મોનિટરિંગ ડેશબોર્ડ',
 		page_orders_title: 'ઓર્ડર મેનેજમેન્ટ',
 		page_orders_desc: 'ગ્રાહકના તમામ ઓર્ડર ટ્રેક, અપડેટ અને મેનેજ કરો',
@@ -283,12 +283,31 @@ export const translations = {
 
 		// Session Lock / Logout screen
 		session_locked_title: 'સેશન લોક કરેલ છે',
-		session_locked_desc: 'Curvi More CRM ડેશબોર્ડમાં ફરી પ્રવેશ કરવા નીચે ક્લિક કરો.',
-		session_unlock_btn: 'એડમિન પેનલમાં પ્રવેશ કરો'
+		session_locked_desc: 'Femora CRM ડેશબોર્ડમાં ફરી પ્રવેશ કરવા માટે નીચે ક્લિક કરો.',
+		session_unlock_btn: 'એડમિન પેનલમાં પ્રવેશ કરો',
+		login_username: 'યુઝરનેમ',
+		login_password: 'પાસવર્ડ',
+		login_submit: 'CRMમાં સાઇન ઇન કરો',
+		login_error: 'યુઝરનેમ અથવા પાસવર્ડ ખોટું છે',
+		settings_tab_team: 'ટીમ એક્સેસ',
+		team_name: 'સભ્યનું નામ',
+		team_username: 'યુઝરનેમ',
+		team_password: 'પાસવર્ડ',
+		team_role: 'Role',
+		team_add: 'ટીમ સભ્ય ઉમેરો',
+		team_empty: 'હજી કોઈ ટીમ સભ્ય ઉમેરાયો નથી',
+		team_added: 'ટીમ સભ્ય ઉમેરાયો',
+		team_updated: 'ટીમ સભ્યનું અપડેટ થયો',
+		team_update: 'ટીમ સભ્ય અપડેટ કરો',
+		team_edit: 'એડિટ',
+		team_deleted: 'ટીમ સભ્ય કાઢી નાખ્યો',
+		team_invalid: 'બધા જરૂરી ફીલ્ડ ભરેલા હોવા જોઈએ',
+		auth_username: 'એડમિન યુઝરનેમ',
+		auth_password: 'એડમિન પાસવર્ડ'
 	},
 	en: {
 		// Brand & Navigation
-		brand_name: 'Curvi More CRM',
+		brand_name: 'Femora CRM',
 		brand_subtitle: 'Order Management System',
 		nav_dashboard: 'Dashboard',
 		nav_new_orders: 'New Orders',
@@ -332,7 +351,7 @@ export const translations = {
 		language_en: 'English',
 
 		// Page Headers
-		page_dashboard_title: 'Curvi More CRM',
+		page_dashboard_title: 'Femora CRM',
 		page_dashboard_desc: 'Real-time order, revenue, and fulfillment overview',
 		page_orders_title: 'Order Management',
 		page_orders_desc: 'Track, filter, update, and fulfill customer orders',
@@ -558,8 +577,27 @@ export const translations = {
 
 		// Session Lock / Logout screen
 		session_locked_title: 'Session Locked',
-		session_locked_desc: 'Click below to sign back in to the Curvi More CRM Admin Panel.',
-		session_unlock_btn: 'Sign In to Admin Panel'
+		session_locked_desc: 'Enter your username and password to sign in to the Femora CRM Admin Panel.',
+		session_unlock_btn: 'Sign In to Admin Panel',
+		login_username: 'Username',
+		login_password: 'Password',
+		login_submit: 'Sign in to CRM',
+		login_error: 'Invalid username or password',
+		settings_tab_team: 'Team Access',
+		team_name: 'Member Name',
+		team_username: 'Username',
+		team_password: 'Password',
+		team_role: 'Role',
+		team_add: 'Add Team Member',
+		team_empty: 'No team members added yet',
+		team_added: 'Team member added',
+		team_updated: 'Team member updated',
+		team_update: 'Update Team Member',
+		team_edit: 'Edit',
+		team_deleted: 'Team member removed',
+		team_invalid: 'Please complete all required fields',
+		auth_username: 'Admin Username',
+		auth_password: 'Admin Password'
 	}
 } as const;
 

@@ -8,24 +8,16 @@
 		LogOut,
 		Menu,
 		Package,
-		RotateCcw,
 		Search,
 		Settings,
 		ShoppingCart,
 		Truck,
-		User,
 		X
 	} from 'lucide-svelte';
 	import { fly } from 'svelte/transition';
 	import StatusBadge from '#lib/components/shared/StatusBadge.svelte';
 	import { crmStore } from '#lib/stores/crmStore.svelte';
 	import { formatDateTime, formatINR } from '#lib/utils/formatters';
-
-	interface Props {
-		onRequestResetDemo: () => void;
-	}
-
-	let { onRequestResetDemo }: Props = $props();
 
 	let searchFocused = $state(false);
 	let notifOpen = $state(false);
@@ -289,16 +281,13 @@
 				onclick={toggleProfile}
 				class="flex items-center gap-2.5 rounded-xl border border-[#E5E9F0] bg-white py-1.5 pr-2.5 pl-1.5 transition-colors hover:bg-[#F5F7FB]"
 			>
-				<div
-					class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#17243A] text-white"
-				>
-					<User class="h-4 w-4" strokeWidth={1.9} />
-				</div>
 				<div class="hidden text-left sm:block">
 					<div class="text-xs font-semibold text-[#172033]">
-						{crmStore.settings.admin.role}
+						{crmStore.currentUser?.role ?? crmStore.settings.admin.role}
 					</div>
-					<div class="text-[11px] text-[#697586]">{crmStore.settings.admin.name}</div>
+					<div class="text-[11px] text-[#697586]">
+						{crmStore.currentUser?.name ?? crmStore.settings.admin.name}
+					</div>
 				</div>
 				<ChevronDown class="h-3.5 w-3.5 text-[#697586]" strokeWidth={1.8} />
 			</button>
@@ -310,10 +299,10 @@
 				>
 					<div class="border-b border-[#E5E9F0] px-4 py-2.5">
 						<p class="text-xs font-semibold text-[#172033]">
-							{crmStore.settings.admin.name}
+							{crmStore.currentUser?.name ?? crmStore.settings.admin.name}
 						</p>
 						<p class="truncate text-[11px] text-[#697586]">
-							{crmStore.settings.admin.email}
+							{crmStore.currentUser?.role ?? crmStore.settings.admin.email}
 						</p>
 					</div>
 
@@ -334,18 +323,6 @@
 						<BarChart3 class="h-4 w-4 text-[#697586]" strokeWidth={1.8} />
 						<span>{crmStore.t('profile_reports')}</span>
 					</a>
-
-					<button
-						type="button"
-						onclick={() => {
-							profileOpen = false;
-							onRequestResetDemo();
-						}}
-						class="flex w-full items-center gap-2.5 px-4 py-2 text-left text-xs font-medium text-[#172033] transition-colors hover:bg-[#F5F7FB]"
-					>
-						<RotateCcw class="h-4 w-4 text-[#697586]" strokeWidth={1.8} />
-						<span>{crmStore.t('profile_reset_demo')}</span>
-					</button>
 
 					<div class="my-1 border-t border-[#E5E9F0]"></div>
 

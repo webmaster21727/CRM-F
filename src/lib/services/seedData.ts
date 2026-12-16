@@ -40,11 +40,15 @@ export const defaultSettings: CrmSettings = {
 		dateFormat: 'relative',
 		sidebarCollapsed: false
 	},
+	auth: {
+		username: 'admin',
+		password: 'admin123'
+	},
 	company: {
-		name: 'Curvi More Wellness Pvt. Ltd.',
+		name: 'Femora',
 		tagline: 'Premium Ayurvedic & Wellness Care',
 		phone: '9876500112',
-		email: 'support@curvimore.in',
+		email: 'support@femora.in',
 		gstin: '24AABCC4829K1Z5',
 		address: '402, Titanium Business Hub, S.G. Highway',
 		city: 'Ahmedabad',
@@ -54,7 +58,7 @@ export const defaultSettings: CrmSettings = {
 	admin: {
 		name: 'સમીર પટેલ',
 		role: 'Admin Panel',
-		email: 'admin@curvimore.in',
+		email: 'admin@femora.in',
 		phone: '9825011223'
 	},
 	notifications: {
@@ -77,7 +81,7 @@ export const defaultSettings: CrmSettings = {
 	whatsapp: {
 		countryCode: '91',
 		messageTemplate:
-			'નમસ્તે {customerName}, Curvi More CRM તરફથી શુભેચ્છા! તમારો ઓર્ડર {orderId} ({product}) હાલમાં "{status}" સ્ટેટસમાં છે. કુલ રકમ: {amount}.'
+			'નમસ્તે {customerName}, Femora CRM તરફથી શુભેચ્છા! તમારો ઓર્ડર {orderId} ({product}) હાલમાં "{status}" સ્ટેટસમાં છે. કુલ રકમ: {amount}.'
 	}
 };
 

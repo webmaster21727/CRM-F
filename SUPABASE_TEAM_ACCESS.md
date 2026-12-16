@@ -1,0 +1,48 @@
+# Supabase Team Access Setup
+
+## 1. Create the team table
+
+Open Supabase Dashboard -> SQL Editor -> New query, then run [supabase/team_access.sql](./supabase/team_access.sql).
+
+This creates `public.team_members`. Passwords are not stored in this table. Supabase Auth stores them securely.
+
+## 2. Create the Admin account
+
+In Supabase Dashboard:
+
+1. Open Authentication -> Users -> Add user.
+2. Add email: `admin@femora.local`
+3. Set the Admin password.
+4. Run this SQL in SQL Editor:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"Admin"}'::jsonb,
+    raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"name":"Admin"}'::jsonb
+where email = 'admin@femora.local';
+```
+
+Login with username `admin` and the password created in Supabase Auth.
+
+## 3. Configure environment variables
+
+Copy `.env.example` to `.env.local` and set:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+Never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code or `PUBLIC_*` variables.
+
+For Vercel, add the same variables in Project Settings -> Environment Variables.
+
+## 4. Deploy and test
+
+1. Deploy/restart the CRM.
+2. Login with username `admin` and the Supabase Auth password.
+3. Open Settings -> Team Access.
+4. Add a member with username, password and role.
+5. Logout and login with that username/password.
+6. Staff users cannot see or manage Team Access.
+
+Team API routes verify the logged-in Supabase user and its role before changing team accounts.

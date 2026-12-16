@@ -18,6 +18,7 @@ import type {
 	PaymentMethod,
 	Product,
 	ProductStatus,
+	TeamMember,
 	ToastMessage
 } from '#lib/types/crm';
 import { formatINR, sanitizePhone } from '#lib/utils/formatters';
@@ -75,6 +76,9 @@ class CrmStore {
 	notifications = $state<AppNotification[]>(structuredClone(seedNotifications));
 	settings = $state<CrmSettings>(structuredClone(defaultSettings));
 	isLocked = $state(false);
+	team = $state<TeamMember[]>([]);
+	currentUser = $state<{ name: string; role: string } | null>(null);
+	teamAccessToken = $state<string | null>(null);
 
 	// Shared UI drawers / modals / search
 	selectedOrderId = $state<string | null>(null);
@@ -150,6 +154,7 @@ class CrmStore {
 		this.notifications = loaded.notifications;
 		this.settings = loaded.settings;
 		this.isLocked = loaded.locked;
+		this.team = loaded.team;
 		this.hydrated = true;
 		document.documentElement.lang = this.settings.general.language;
 		void this.loadFromSupabase();
@@ -349,11 +354,81 @@ class CrmStore {
 
 	lockSession(): void {
 		this.isLocked = true;
+		this.currentUser = null;
+		this.teamAccessToken = null;
 		storageService.saveLocked(true);
 	}
 
-	unlockSession(): void {
+	async login(username: string, password: string): Promise<boolean> {
+		const cleanUsername = username.trim().toLowerCase();
+		const owner = this.settings.auth;
+		if (
+			cleanUsername === owner.username.trim().toLowerCase() &&
+			password === owner.password
+		) {
+			this.unlockSession(this.settings.admin.name || 'Admin', this.settings.admin.role || 'Admin');
+			return true;
+		}
+		try {
+			const response = await fetch('/api/auth/team-login', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ username: cleanUsername, password })
+			});
+			const result = await response.json();
+			if (result.success) {
+				this.teamAccessToken = result.accessToken;
+				this.unlockSession(result.member.name, result.member.role);
+				void this.loadTeamFromSupabase();
+				return true;
+			}
+		} catch (error) {
+			console.warn('Supabase team login unavailable:', error);
+		}
+		// Reload team accounts for every login attempt so credentials remain in sync
+		// with localStorage even if the app state was opened in another tab.
+		const storedTeam = storageService.loadAll().team;
+		this.team = storedTeam;
+		const member = storedTeam.find(
+			(m) =>
+				m.active &&
+				m.username.trim().toLowerCase() === cleanUsername &&
+				m.password === password
+		);
+		if (member) {
+			this.unlockSession(member.name, member.role);
+			return true;
+		}
+		return false;
+	}
+
+	async loadTeamFromSupabase(): Promise<void> {
+		if (!this.teamAccessToken) return;
+		try {
+			const response = await fetch('/api/team', {
+				headers: { Authorization: `Bearer ${this.teamAccessToken}` }
+			});
+			const result = await response.json();
+			if (result.success && Array.isArray(result.team)) {
+				this.team = result.team.map((member: Record<string, unknown>): TeamMember => ({
+					id: String(member.id),
+					name: String(member.name),
+					username: String(member.username),
+					password: '',
+					role: member.role as TeamMember['role'],
+					active: Boolean(member.active),
+					createdAt: String(member.created_at)
+				}));
+				storageService.saveTeam(this.team);
+			}
+		} catch (error) {
+			console.warn('Could not load Supabase team members:', error);
+		}
+	}
+
+	unlockSession(name = 'Admin', role = 'Admin'): void {
 		this.isLocked = false;
+		this.currentUser = { name, role };
 		storageService.saveLocked(false);
 	}
 
@@ -763,6 +838,118 @@ class CrmStore {
 		this.addToast(this.t('toast_product_deleted'), 'info', target.name);
 	}
 
+	addTeamMember(input: Omit<TeamMember, 'id' | 'createdAt' | 'active'>): boolean {
+		if (this.currentUser?.role === 'Staff') return false;
+		const name = input.name.trim();
+		const username = input.username.trim();
+		if (!name || !username || !input.password) return false;
+		const existingTeam = storageService.loadAll().team;
+		const duplicate = existingTeam.some(
+			(m) => m.username.trim().toLowerCase() === username.toLowerCase()
+		);
+		if (duplicate || username.toLowerCase() === this.settings.auth.username.trim().toLowerCase()) {
+			return false;
+		}
+		const member: TeamMember = {
+			id: uid('team'),
+			name,
+			username,
+			password: input.password,
+			role: input.role,
+			active: true,
+			createdAt: new Date().toISOString()
+		};
+		this.team = [member, ...existingTeam];
+		storageService.saveTeam(this.team);
+		this.addToast(this.t('team_added'), 'success');
+		if (this.teamAccessToken) {
+			void fetch('/api/team', {
+				method: 'POST',
+				headers: {
+					Authorization: `Bearer ${this.teamAccessToken}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify(input)
+			}).then(() => this.loadTeamFromSupabase());
+		}
+		return true;
+	}
+
+	updateTeamMember(
+		memberId: string,
+		input: Omit<TeamMember, 'id' | 'createdAt' | 'active'>
+	): boolean {
+		if (this.currentUser?.role === 'Staff') return false;
+		const name = input.name.trim();
+		const username = input.username.trim();
+		if (!name || !username || !input.password) return false;
+		const duplicate = this.team.some(
+			(member) =>
+				member.id !== memberId &&
+				member.username.trim().toLowerCase() === username.toLowerCase()
+		);
+		if (
+			duplicate ||
+			username.toLowerCase() === this.settings.auth.username.trim().toLowerCase()
+		) {
+			return false;
+		}
+		this.team = this.team.map((member) =>
+			member.id === memberId
+				? { ...member, name, username, password: input.password, role: input.role }
+				: member
+		);
+		storageService.saveTeam(this.team);
+		this.addToast(this.t('team_updated'), 'success');
+		if (this.teamAccessToken) {
+			void fetch('/api/team', {
+				method: 'PATCH',
+				headers: {
+					Authorization: `Bearer ${this.teamAccessToken}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ id: memberId, ...input })
+			}).then(() => this.loadTeamFromSupabase());
+		}
+		return true;
+	}
+
+	toggleTeamMember(memberId: string): void {
+		if (this.currentUser?.role === 'Staff') return;
+		this.team = this.team.map((member) =>
+			member.id === memberId ? { ...member, active: !member.active } : member
+		);
+		storageService.saveTeam(this.team);
+		const target = this.team.find((member) => member.id === memberId);
+		if (target && this.teamAccessToken) {
+			void fetch('/api/team', {
+				method: 'PATCH',
+				headers: {
+					Authorization: `Bearer ${this.teamAccessToken}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ id: memberId, active: target.active })
+			});
+		}
+	}
+
+	deleteTeamMember(memberId: string): void {
+		if (this.currentUser?.role === 'Staff') return;
+		this.team = this.team.filter((member) => member.id !== memberId);
+		storageService.saveTeam(this.team);
+		this.addToast(this.t('team_deleted'), 'info');
+		if (this.teamAccessToken) {
+			void fetch('/api/team', {
+				method: 'DELETE',
+				headers: {
+					Authorization: `Bearer ${this.teamAccessToken}`,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({ id: memberId })
+			}).then(() => this.loadTeamFromSupabase());
+		}
+	}
+
 	updateSettings(next: CrmSettings): void {
 		this.settings = next;
 		this.persistSettings();
@@ -779,7 +966,9 @@ class CrmStore {
 		this.products = data.products;
 		this.notifications = data.notifications;
 		this.settings = data.settings;
-		this.isLocked = false;
+		this.team = [];
+		this.isLocked = true;
+		this.currentUser = null;
 		this.selectedOrderId = null;
 		this.editingOrderId = null;
 		this.orderModalOpen = false;

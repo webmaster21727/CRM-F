@@ -98,11 +98,25 @@ export interface ToastMessage {
 	variant: 'success' | 'error' | 'warning' | 'info';
 }
 
+export interface TeamMember {
+	id: string;
+	name: string;
+	username: string;
+	password: string;
+	role: 'Admin' | 'Manager' | 'Staff';
+	active: boolean;
+	createdAt: string;
+}
+
 export interface CrmSettings {
 	general: {
 		language: Language;
 		dateFormat: 'dd/mm/yyyy' | 'relative';
 		sidebarCollapsed: boolean;
+	};
+	auth: {
+		username: string;
+		password: string;
 	};
 	company: {
 		name: string;

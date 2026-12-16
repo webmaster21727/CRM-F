@@ -1,5 +1,12 @@
 import { browser } from '$app/env';
-import type { AppNotification, CrmSettings, Customer, Order, Product } from '#lib/types/crm';
+import type {
+	AppNotification,
+	CrmSettings,
+	Customer,
+	Order,
+	Product,
+	TeamMember
+} from '#lib/types/crm';
 import {
 	defaultSettings,
 	seedCustomers,
@@ -14,7 +21,8 @@ const STORAGE_KEYS = {
 	products: 'curvi_crm_products_v1',
 	notifications: 'curvi_crm_notifications_v1',
 	settings: 'curvi_crm_settings_v1',
-	locked: 'curvi_crm_locked_v1'
+	locked: 'curvi_crm_locked_v1',
+	team: 'femora_crm_team_v1'
 } as const;
 
 function clone<T>(value: T): T {
@@ -52,10 +60,12 @@ export const storageService = {
 		notifications: AppNotification[];
 		settings: CrmSettings;
 		locked: boolean;
+		team: TeamMember[];
 	} {
 		const settingsRaw = readJson<Partial<CrmSettings>>(STORAGE_KEYS.settings, defaultSettings);
 		const settings: CrmSettings = {
 			general: { ...defaultSettings.general, ...settingsRaw.general },
+			auth: { ...defaultSettings.auth, ...settingsRaw.auth },
 			company: { ...defaultSettings.company, ...settingsRaw.company },
 			admin: { ...defaultSettings.admin, ...settingsRaw.admin },
 			notifications: { ...defaultSettings.notifications, ...settingsRaw.notifications },
@@ -70,7 +80,8 @@ export const storageService = {
 			products: readJson<Product[]>(STORAGE_KEYS.products, seedProducts),
 			notifications: readJson<AppNotification[]>(STORAGE_KEYS.notifications, seedNotifications),
 			settings,
-			locked: readJson<boolean>(STORAGE_KEYS.locked, false)
+			locked: readJson<boolean>(STORAGE_KEYS.locked, true),
+			team: readJson<TeamMember[]>(STORAGE_KEYS.team, [])
 		};
 	},
 
@@ -98,6 +109,10 @@ export const storageService = {
 		writeJson(STORAGE_KEYS.locked, locked);
 	},
 
+	saveTeam(team: TeamMember[]): void {
+		writeJson(STORAGE_KEYS.team, team);
+	},
+
 	resetDemoData(): {
 		orders: Order[];
 		customers: Customer[];
@@ -116,7 +131,8 @@ export const storageService = {
 		writeJson(STORAGE_KEYS.products, products);
 		writeJson(STORAGE_KEYS.notifications, notifications);
 		writeJson(STORAGE_KEYS.settings, settings);
-		writeJson(STORAGE_KEYS.locked, false);
+		writeJson(STORAGE_KEYS.locked, true);
+		writeJson(STORAGE_KEYS.team, []);
 
 		return { orders, customers, products, notifications, settings };
 	}

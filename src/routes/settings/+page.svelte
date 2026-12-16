@@ -5,12 +5,11 @@
 		ClipboardList,
 		Globe,
 		MessageCircle,
-		RotateCcw,
 		Save,
 		User,
+		Users,
 		Wallet
 	} from 'lucide-svelte';
-	import ConfirmDialog from '#lib/components/shared/ConfirmDialog.svelte';
 	import PageHeader from '#lib/components/shared/PageHeader.svelte';
 	import type { TranslationKey } from '#lib/i18n/translations';
 	import { crmStore } from '#lib/stores/crmStore.svelte';
@@ -21,13 +20,13 @@
 		| 'general'
 		| 'company'
 		| 'admin'
+		| 'team'
 		| 'notifications'
 		| 'orders'
 		| 'currency'
 		| 'whatsapp';
 
 	let activeTab = $state<SettingsTab>('general');
-	let resetConfirmOpen = $state(false);
 	let errors = $state<Record<string, string>>({});
 
 	// Form state synced from crmStore.settings
@@ -48,6 +47,14 @@
 	let adminRole = $state('');
 	let adminEmail = $state('');
 	let adminPhone = $state('');
+	let authUsername = $state('');
+	let authPassword = $state('');
+
+	let teamName = $state('');
+	let teamUsername = $state('');
+	let teamPassword = $state('');
+	let teamRole = $state<'Admin' | 'Manager' | 'Staff'>('Staff');
+	let editingTeamId = $state<string | null>(null);
 
 	let newOrderAlert = $state(true);
 	let lowStockAlert = $state(true);
@@ -84,6 +91,8 @@
 		adminRole = s.admin.role;
 		adminEmail = s.admin.email;
 		adminPhone = s.admin.phone;
+		authUsername = s.auth.username;
+		authPassword = s.auth.password;
 
 		newOrderAlert = s.notifications.newOrderAlert;
 		lowStockAlert = s.notifications.lowStockAlert;
@@ -112,11 +121,20 @@
 		{ id: 'general', key: 'settings_tab_general', icon: Globe },
 		{ id: 'company', key: 'settings_tab_company', icon: Building2 },
 		{ id: 'admin', key: 'settings_tab_admin', icon: User },
+		{ id: 'team', key: 'settings_tab_team', icon: Users },
 		{ id: 'notifications', key: 'settings_tab_notifications', icon: Bell },
 		{ id: 'orders', key: 'settings_tab_orders', icon: ClipboardList },
 		{ id: 'currency', key: 'settings_tab_currency', icon: Wallet },
 		{ id: 'whatsapp', key: 'settings_tab_whatsapp', icon: MessageCircle }
 	];
+
+	const visibleTabs = $derived(
+		tabs.filter(
+			(tab) =>
+				tab.id !== 'team' ||
+				crmStore.currentUser?.role !== 'Staff'
+		)
+	);
 
 	function handleSave(e: SubmitEvent) {
 		e.preventDefault();
@@ -161,6 +179,10 @@
 				language,
 				dateFormat,
 				sidebarCollapsed: crmStore.settings.general.sidebarCollapsed
+			},
+			auth: {
+				username: authUsername.trim() || 'admin',
+				password: authPassword || 'admin123'
 			},
 			company: {
 				name: parsed.data.companyName,
@@ -218,7 +240,7 @@
 	<!-- Settings Tabs Nav -->
 	<div class="lg:col-span-3">
 		<div class="rounded-2xl border border-[#E5E9F0] bg-white p-2 shadow-xs">
-			{#each tabs as tab (tab.id)}
+			{#each visibleTabs as tab (tab.id)}
 				{@const Icon = tab.icon}
 				<button
 					type="button"
@@ -273,22 +295,6 @@
 				</div>
 			</div>
 
-			<div class="mt-6 rounded-2xl border border-[#E5E9F0] bg-[#F5F7FB] p-4">
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					<div>
-						<p class="text-sm font-semibold text-[#172033]">{crmStore.t('profile_reset_demo')}</p>
-						<p class="text-xs text-[#697586]">{crmStore.t('confirm_reset_msg')}</p>
-					</div>
-					<button
-						type="button"
-						onclick={() => (resetConfirmOpen = true)}
-						class="inline-flex items-center gap-1.5 rounded-xl border border-[#D64545]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#D64545] hover:bg-[#D64545]/8"
-					>
-						<RotateCcw class="h-3.5 w-3.5" strokeWidth={1.8} />
-						<span>{crmStore.t('profile_reset_demo')}</span>
-					</button>
-				</div>
-			</div>
 		{:else if activeTab === 'company'}
 			<h2 class="text-base font-bold text-[#172033]">{crmStore.t('settings_tab_company')}</h2>
 			<div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -440,6 +446,150 @@
 						class="mt-1.5 w-full rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
 					/>
 				</div>
+			</div>
+			<div class="mt-5 grid grid-cols-1 gap-4 border-t border-[#E5E9F0] pt-5 sm:grid-cols-2">
+				<div>
+					<label for="auth-user" class="block text-xs font-semibold text-[#172033]">
+						{crmStore.t('auth_username')}
+					</label>
+					<input
+						id="auth-user"
+						type="text"
+						autocomplete="username"
+						bind:value={authUsername}
+						class="mt-1.5 w-full rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+					/>
+				</div>
+				<div>
+					<label for="auth-pass" class="block text-xs font-semibold text-[#172033]">
+						{crmStore.t('auth_password')}
+					</label>
+					<input
+						id="auth-pass"
+						type="password"
+						autocomplete="new-password"
+						bind:value={authPassword}
+						class="mt-1.5 w-full rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+					/>
+				</div>
+			</div>
+		{:else if activeTab === 'team'}
+			<h2 class="text-base font-bold text-[#172033]">{crmStore.t('settings_tab_team')}</h2>
+			<div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<input
+					aria-label={crmStore.t('team_name')}
+					placeholder={crmStore.t('team_name')}
+					bind:value={teamName}
+					class="rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+				/>
+				<input
+					aria-label={crmStore.t('team_username')}
+					placeholder={crmStore.t('team_username')}
+					bind:value={teamUsername}
+					class="rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+				/>
+				<input
+					aria-label={crmStore.t('team_password')}
+					placeholder={crmStore.t('team_password')}
+					type="password"
+					bind:value={teamPassword}
+					class="rounded-xl border border-[#E5E9F0] px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+				/>
+				<select
+					aria-label={crmStore.t('team_role')}
+					bind:value={teamRole}
+					class="rounded-xl border border-[#E5E9F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#8B1E62] focus:outline-none"
+				>
+					<option value="Staff">Staff</option>
+					<option value="Manager">Manager</option>
+					<option value="Admin">Admin</option>
+				</select>
+			</div>
+			<button
+				type="button"
+				onclick={() => {
+					const input = {
+						name: teamName,
+						username: teamUsername,
+						password: teamPassword,
+						role: teamRole
+					};
+					const saved = editingTeamId
+						? crmStore.updateTeamMember(editingTeamId, input)
+						: crmStore.addTeamMember(input);
+					if (saved) {
+						teamName = '';
+						teamUsername = '';
+						teamPassword = '';
+						teamRole = 'Staff';
+						editingTeamId = null;
+					} else {
+						crmStore.addToast(crmStore.t('team_invalid'), 'error');
+					}
+				}}
+				class="mt-3 rounded-xl bg-[#8B1E62] px-4 py-2.5 text-xs font-semibold text-white"
+			>
+				{editingTeamId ? crmStore.t('team_update') : crmStore.t('team_add')}
+			</button>
+			{#if editingTeamId}
+				<button
+					type="button"
+					onclick={() => {
+						editingTeamId = null;
+						teamName = '';
+						teamUsername = '';
+						teamPassword = '';
+						teamRole = 'Staff';
+					}}
+					class="ml-2 mt-3 rounded-xl border border-[#E5E9F0] px-4 py-2.5 text-xs font-semibold text-[#697586]"
+				>
+					{crmStore.t('btn_cancel')}
+				</button>
+			{/if}
+
+			<div class="mt-5 divide-y divide-[#E5E9F0] overflow-hidden rounded-xl border border-[#E5E9F0]">
+				{#if crmStore.team.length === 0}
+					<p class="px-4 py-8 text-center text-sm text-[#697586]">{crmStore.t('team_empty')}</p>
+				{:else}
+					{#each crmStore.team as member (member.id)}
+						<div class="flex items-center justify-between gap-3 px-4 py-3">
+							<div>
+								<p class="text-sm font-semibold text-[#172033]">{member.name}</p>
+								<p class="text-xs text-[#697586]">{member.username} • {member.role}</p>
+							</div>
+							<div class="flex items-center gap-2">
+								<button
+									type="button"
+									onclick={() => {
+										editingTeamId = member.id;
+										teamName = member.name;
+										teamUsername = member.username;
+										teamPassword = member.password;
+										teamRole = member.role;
+										window.scrollTo({ top: 0, behavior: 'smooth' });
+									}}
+									class="rounded-lg border border-[#E5E9F0] px-2.5 py-1.5 text-xs text-[#3975D7]"
+								>
+									{crmStore.t('team_edit')}
+								</button>
+								<button
+									type="button"
+									onclick={() => crmStore.toggleTeamMember(member.id)}
+									class="rounded-lg border border-[#E5E9F0] px-2.5 py-1.5 text-xs {member.active ? 'text-[#168A55]' : 'text-[#697586]'}"
+								>
+									{member.active ? 'Active' : 'Inactive'}
+								</button>
+								<button
+									type="button"
+									onclick={() => crmStore.deleteTeamMember(member.id)}
+									class="rounded-lg border border-[#D64545]/20 px-2.5 py-1.5 text-xs text-[#D64545]"
+								>
+									Delete
+								</button>
+							</div>
+						</div>
+					{/each}
+				{/if}
 			</div>
 		{:else if activeTab === 'notifications'}
 			<h2 class="text-base font-bold text-[#172033]">{crmStore.t('settings_tab_notifications')}</h2>
@@ -603,15 +753,3 @@
 	</form>
 </div>
 
-<ConfirmDialog
-	open={resetConfirmOpen}
-	title={crmStore.t('confirm_reset_title')}
-	message={crmStore.t('confirm_reset_msg')}
-	danger={false}
-	onCancel={() => (resetConfirmOpen = false)}
-	onConfirm={() => {
-		crmStore.resetDemoData();
-		syncFromStore();
-		resetConfirmOpen = false;
-	}}
-/>

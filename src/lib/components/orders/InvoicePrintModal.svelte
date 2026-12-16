@@ -3,6 +3,7 @@
 	import { fade, scale } from 'svelte/transition';
 	import { getStatusLabel } from '#lib/i18n/translations';
 	import { crmStore } from '#lib/stores/crmStore.svelte';
+	import femoraLogo from '#lib/assets/femora-logo.png';
 	import {
 		formatFullAddress,
 		formatINR,
@@ -61,79 +62,68 @@
 				</div>
 			</div>
 
-			<div class="overflow-y-auto p-8 text-[#172033]">
-				<!-- Company Header -->
-				<div class="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E9F0] pb-6">
-					<div>
-						<div class="flex items-center gap-2.5">
-							<div
-								class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#17243A] text-lg font-bold text-white"
-							>
-								C
-							</div>
-							<div>
-								<h1 class="text-xl font-bold text-[#17243A]">{company.name}</h1>
-								<p class="text-xs text-[#697586]">{company.tagline}</p>
-							</div>
+			<div class="overflow-y-auto p-6 sm:p-8 text-[#172033]">
+				<div class="flex items-start justify-between gap-6 border-b-2 border-[#8B1E62] pb-5">
+					<div class="min-w-0">
+						<div class="flex h-14 items-center rounded-lg bg-white px-2">
+							<img src={femoraLogo} alt="Femora" class="h-12 w-44 object-contain" />
 						</div>
-						<p class="mt-3 text-xs text-[#697586]">
-							{formatFullAddress(company.address, company.city, company.state, company.pincode)}
-						</p>
-						<p class="mt-0.5 text-xs text-[#697586]">
-							Ph: +91 {formatPhoneDisplay(company.phone)} • {company.email}
-						</p>
-						{#if company.gstin}
-							<p class="mt-0.5 text-xs font-medium text-[#172033]">GSTIN: {company.gstin}</p>
-						{/if}
+						<p class="mt-2 text-xs font-medium text-[#697586]">{company.tagline}</p>
 					</div>
-
 					<div class="text-right">
-						<p class="text-xs font-semibold tracking-wider text-[#8B1E62] uppercase">
-							TAX INVOICE / SHIPPING LABEL
-						</p>
-						<p class="mt-1 text-lg font-bold text-[#17243A]">{order.orderNumber}</p>
-						<p class="mt-1 text-xs text-[#697586]">
-							{formatShortDate(order.createdAt, crmStore.lang)}
-						</p>
-						<p class="mt-1 text-xs font-semibold text-[#172033]">
+						<p class="text-[11px] font-bold tracking-[0.16em] text-[#8B1E62] uppercase">Tax Invoice</p>
+						<p class="mt-1 text-xl font-bold text-[#17243A]">{order.orderNumber}</p>
+						<p class="mt-1 text-xs text-[#697586]">{formatShortDate(order.createdAt, crmStore.lang)}</p>
+						<p class="mt-1 rounded-full bg-[#F5F1F4] px-3 py-1 text-[11px] font-semibold text-[#8B1E62]">
 							{getStatusLabel(order.status, crmStore.lang)} • {order.paymentMethod}
 						</p>
 					</div>
 				</div>
 
-				<!-- Ship To -->
-				<div class="mt-6 rounded-xl border border-[#E5E9F0] bg-[#F5F7FB]/50 p-4">
-					<p class="text-[11px] font-semibold tracking-wider text-[#697586] uppercase">
-						{crmStore.t('drawer_shipping_address')}
-					</p>
-					<p class="mt-1 text-sm font-bold text-[#172033]">{order.customerName}</p>
-					<p class="mt-0.5 text-xs text-[#172033]">
-						{formatFullAddress(order.address, order.city, order.state, order.pincode)}
-					</p>
-					<p class="mt-1 text-xs font-medium text-[#17243A]">
-						Mobile: +{crmStore.settings.whatsapp.countryCode} {formatPhoneDisplay(order.mobile)}
-					</p>
+				<div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+					<div class="rounded-xl border border-[#E5E9F0] p-4">
+						<p class="text-[10px] font-bold tracking-wider text-[#697586] uppercase">From</p>
+						<p class="mt-1.5 text-sm font-bold text-[#17243A]">{company.name}</p>
+						<p class="mt-1 text-xs leading-relaxed text-[#697586]">
+							{formatFullAddress(company.address, company.city, company.state, company.pincode)}
+						</p>
+						<p class="mt-1 text-xs text-[#697586]">Ph: +91 {formatPhoneDisplay(company.phone)}</p>
+						<p class="text-xs text-[#697586]">{company.email}</p>
+						{#if company.gstin}<p class="mt-1 text-xs font-semibold">GSTIN: {company.gstin}</p>{/if}
+					</div>
+					<div class="rounded-xl bg-[#F7F8FA] p-4">
+						<p class="text-[10px] font-bold tracking-wider text-[#697586] uppercase">
+							{crmStore.t('drawer_shipping_address')}
+						</p>
+						<p class="mt-1.5 text-sm font-bold text-[#172033]">{order.customerName}</p>
+						<p class="mt-1 text-xs leading-relaxed text-[#697586]">
+							{formatFullAddress(order.address, order.city, order.state, order.pincode)}
+						</p>
+						<p class="mt-1 text-xs font-semibold text-[#17243A]">
+							Mobile: +{crmStore.settings.whatsapp.countryCode} {formatPhoneDisplay(order.mobile)}
+						</p>
+					</div>
 				</div>
 
 				<!-- Items Table -->
-				<table class="mt-6 w-full border-collapse text-sm">
+				<table class="mt-6 w-full border-collapse overflow-hidden rounded-lg text-sm">
 					<thead>
-						<tr class="border-b border-[#E5E9F0] text-left text-xs text-[#697586] uppercase">
-							<th class="py-2.5">{crmStore.t('col_product')}</th>
-							<th class="py-2.5 text-right">{crmStore.t('drawer_unit_price')}</th>
-							<th class="py-2.5 text-right">{crmStore.t('col_quantity')}</th>
-							<th class="py-2.5 text-right">{crmStore.t('col_total_amount')}</th>
+						<tr class="bg-[#17243A] text-left text-[11px] text-white uppercase">
+							<th class="px-3 py-3">{crmStore.t('col_product')}</th>
+							<th class="px-3 py-3 text-right">{crmStore.t('drawer_unit_price')}</th>
+							<th class="px-3 py-3 text-right">{crmStore.t('col_quantity')}</th>
+							<th class="px-3 py-3 text-right">{crmStore.t('col_total_amount')}</th>
 						</tr>
 					</thead>
 					<tbody>
 						<tr class="border-b border-[#E5E9F0]">
-							<td class="py-3.5">
+							<td class="px-3 py-3.5">
 								<p class="font-semibold text-[#172033]">{order.productName}</p>
 								<p class="text-xs text-[#697586]">SKU: {order.productSku}</p>
 							</td>
-							<td class="py-3.5 text-right">{money(order.unitPrice)}</td>
-							<td class="py-3.5 text-right">{order.quantity}</td>
-							<td class="py-3.5 text-right font-semibold">{money(order.subtotal)}</td>
+							<td class="px-3 py-3.5 text-right">{money(order.unitPrice)}</td>
+							<td class="px-3 py-3.5 text-right">{order.quantity}</td>
+							<td class="px-3 py-3.5 text-right font-semibold">{money(order.subtotal)}</td>
 						</tr>
 					</tbody>
 				</table>
@@ -172,6 +162,13 @@
 						{order.notes}
 					</div>
 				{/if}
+				<div class="mt-8 flex items-center justify-between border-t border-[#E5E9F0] pt-4">
+					<p class="text-xs text-[#697586]">Thank you for shopping with {company.name}.</p>
+					<div class="text-right">
+						<p class="text-[10px] font-semibold uppercase text-[#697586]">Authorized Signature</p>
+						<div class="mt-5 w-32 border-t border-[#697586]"></div>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>
