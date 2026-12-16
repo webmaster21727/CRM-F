@@ -55,11 +55,13 @@ export const POST: RequestHandler = async ({ request }) => {
 				JSON.stringify({
 					success: true,
 					accessToken: data.session.access_token,
+					refreshToken: data.session.refresh_token,
 					member: {
 						name: member.name,
 						role: member.role
 					}
-				})
+				}),
+				{ headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' } }
 			);
 		}
 
@@ -69,11 +71,13 @@ export const POST: RequestHandler = async ({ request }) => {
 				JSON.stringify({
 					success: true,
 					accessToken: data.session.access_token,
+					refreshToken: data.session.refresh_token,
 					member: {
 						name: String(data.user.user_metadata?.name ?? 'Admin'),
 						role: 'Admin'
 					}
-				})
+				}),
+				{ headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' } }
 			);
 		}
 

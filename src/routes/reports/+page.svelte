@@ -65,11 +65,12 @@
 	const productPerformance = $derived.by(() => {
 		const map = new Map<
 			string,
-			{ name: string; sku: string; units: number; orders: number; revenue: number }
+			{ id: string; name: string; sku: string; units: number; orders: number; revenue: number }
 		>();
 		for (const o of filteredOrders) {
 			if (o.status === 'Cancelled' || o.status === 'Returned') continue;
 			const cur = map.get(o.productId) ?? {
+				id: o.productId,
 				name: o.productName,
 				sku: o.productSku,
 				units: 0,
@@ -362,7 +363,7 @@
 					</tr>
 				</thead>
 				<tbody class="divide-y divide-[#E5E9F0]">
-					{#each productPerformance as row (row.sku)}
+					{#each productPerformance as row (row.id)}
 						<tr class="hover:bg-[#F5F7FB]/70">
 							<td class="px-5 py-3">
 								<p class="font-semibold text-[#172033]">{row.name}</p>

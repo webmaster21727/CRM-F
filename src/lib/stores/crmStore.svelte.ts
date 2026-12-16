@@ -68,8 +68,15 @@ function uid(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+interface StoredAuthSession {
+	refreshToken: string;
+	name: string;
+	role: string;
+}
+
 class CrmStore {
 	hydrated = $state(false);
+	authRestoring = $state(true);
 	orders = $state<Order[]>(structuredClone(seedOrders));
 	customers = $state<Customer[]>(structuredClone(seedCustomers));
 	products = $state<Product[]>(structuredClone(seedProducts));
@@ -79,6 +86,9 @@ class CrmStore {
 	team = $state<TeamMember[]>([]);
 	currentUser = $state<{ name: string; role: string } | null>(null);
 	teamAccessToken = $state<string | null>(null);
+	teamRefreshToken = $state<string | null>(null);
+	private refreshPromise: Promise<boolean> | null = null;
+	private leadSyncTimer: number | null = null;
 
 	// Shared UI drawers / modals / search
 	selectedOrderId = $state<string | null>(null);
@@ -154,24 +164,132 @@ class CrmStore {
 		this.notifications = loaded.notifications;
 		this.settings = loaded.settings;
 		this.isLocked = true;
-		storageService.saveLocked(true);
 		this.team = loaded.team;
 		this.hydrated = true;
+		this.authRestoring = true;
 		document.documentElement.lang = this.settings.general.language;
+		void this.restoreSession();
 	}
 
-	private async loadFromSupabase(accessToken: string): Promise<void> {
+	private saveAuthSession(): void {
+		if (!browser || !this.teamRefreshToken || !this.currentUser) return;
+		const session: StoredAuthSession = {
+			refreshToken: this.teamRefreshToken,
+			name: this.currentUser.name,
+			role: this.currentUser.role
+		};
+		sessionStorage.setItem('femora-auth-session', JSON.stringify(session));
+	}
+
+	private clearAuthSession(): void {
+		this.teamAccessToken = null;
+		this.teamRefreshToken = null;
+		if (browser) sessionStorage.removeItem('femora-auth-session');
+	}
+
+	private async restoreSession(): Promise<void> {
+		if (!browser) {
+			this.authRestoring = false;
+			return;
+		}
+		const stored = sessionStorage.getItem('femora-auth-session');
+		if (!stored) {
+			this.authRestoring = false;
+			return;
+		}
+
 		try {
-			const response = await fetch('/api/orders', {
-				headers: { Authorization: `Bearer ${accessToken}` }
+			const session = JSON.parse(stored) as Partial<StoredAuthSession>;
+			if (typeof session.refreshToken !== 'string' || !session.refreshToken) {
+				sessionStorage.removeItem('femora-auth-session');
+				return;
+			}
+			this.teamRefreshToken = session.refreshToken;
+			if (!(await this.refreshAuthSession())) return;
+			await this.loadFromSupabase();
+			await this.loadTeamFromSupabase();
+			this.startLeadSync();
+		} catch (error) {
+			console.error('Could not restore CRM session:', error);
+		} finally {
+			this.authRestoring = false;
+		}
+	}
+
+	private async refreshAuthSession(): Promise<boolean> {
+		if (this.refreshPromise) return this.refreshPromise;
+		const refresh = this.performSessionRefresh();
+		this.refreshPromise = refresh;
+		try {
+			return await refresh;
+		} finally {
+			if (this.refreshPromise === refresh) this.refreshPromise = null;
+		}
+	}
+
+	private async performSessionRefresh(): Promise<boolean> {
+		if (!this.teamRefreshToken) return false;
+		try {
+			const response = await fetch('/api/auth/team-refresh', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ refreshToken: this.teamRefreshToken })
 			});
+			const result = await response.json();
+			if (!response.ok || !result.success) {
+				if (response.status === 401 || response.status === 403) this.lockSession();
+				throw new Error(result.error ?? 'Session refresh failed');
+			}
+			this.teamAccessToken = result.accessToken;
+			this.teamRefreshToken = result.refreshToken;
+			this.unlockSession(result.member.name, result.member.role);
+			this.saveAuthSession();
+			return true;
+		} catch (error) {
+			console.error('Supabase session refresh failed:', error);
+			return false;
+		}
+	}
+
+	private async authenticatedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+		if (!this.teamAccessToken) throw new Error('You must sign in to access CRM data');
+		const send = () => {
+			const headers = new Headers(init.headers);
+			headers.set('Authorization', `Bearer ${this.teamAccessToken}`);
+			return fetch(path, { ...init, headers });
+		};
+		let response = await send();
+		if (response.status === 401 && (await this.refreshAuthSession())) {
+			response = await send();
+		}
+		return response;
+	}
+
+	private startLeadSync(): void {
+		if (this.leadSyncTimer !== null) window.clearInterval(this.leadSyncTimer);
+		this.leadSyncTimer = window.setInterval(() => {
+			if (this.isLocked || !this.teamAccessToken) return;
+			void this.loadFromSupabase(true);
+		}, 15_000);
+	}
+
+	private async loadFromSupabase(mergeOnlyNew = false): Promise<void> {
+		try {
+			const latestOrderDate = this.orders.reduce(
+				(latest, order) => (order.createdAt > latest ? order.createdAt : latest),
+				''
+			);
+			const syncQuery = new URLSearchParams({ mode: 'leads' });
+			if (latestOrderDate) syncQuery.set('since', latestOrderDate);
+			const endpoint = mergeOnlyNew ? `/api/orders?${syncQuery}` : '/api/orders';
+			const response = await this.authenticatedFetch(endpoint);
 			const data = await response.json();
 			if (!response.ok || !data.success) {
 				throw new Error(data.error ?? 'Unable to load CRM data');
 			}
 
 			if (Array.isArray(data.orders)) {
-				this.orders = data.orders.map((row: Record<string, unknown>): Order => ({
+				const serverOrders = data.orders.map((row: Record<string, unknown>): Order => ({
 					id: String(row.id),
 					orderNumber: String(row.order_number),
 					createdAt: String(row.created_at),
@@ -206,11 +324,27 @@ class CrmStore {
 						}
 					]
 				}));
+				if (mergeOnlyNew) {
+					const knownIds = new Set(this.orders.map((order: Order) => order.id));
+					const newOrders = serverOrders.filter((order: Order) => !knownIds.has(order.id));
+					if (newOrders.length > 0) {
+						this.orders = [...newOrders, ...this.orders].sort((a, b) =>
+							b.createdAt.localeCompare(a.createdAt)
+						);
+						this.addToast(
+							this.lang === 'gu' ? 'નવા લીડ્સ આવ્યા' : 'New leads received',
+							'info',
+							String(newOrders.length)
+						);
+					}
+				} else {
+					this.orders = serverOrders;
+				}
 				storageService.saveOrders($state.snapshot(this.orders));
 			}
 
 			if (Array.isArray(data.customers)) {
-				this.customers = data.customers.map((row: Record<string, unknown>): Customer => ({
+				const serverCustomers = data.customers.map((row: Record<string, unknown>): Customer => ({
 					id: String(row.id),
 					name: String(row.name),
 					mobile: String(row.mobile),
@@ -222,10 +356,19 @@ class CrmStore {
 					notes: row.notes ? String(row.notes) : undefined,
 					createdAt: String(row.created_at)
 				}));
+				if (mergeOnlyNew) {
+					const knownIds = new Set(this.customers.map((customer: Customer) => customer.id));
+					const newCustomers = serverCustomers.filter(
+						(customer: Customer) => !knownIds.has(customer.id)
+					);
+					this.customers = [...newCustomers, ...this.customers];
+				} else {
+					this.customers = serverCustomers;
+				}
 				storageService.saveCustomers($state.snapshot(this.customers));
 			}
 
-			if (Array.isArray(data.products)) {
+			if (!mergeOnlyNew && Array.isArray(data.products)) {
 				this.products = data.products.map((row: Record<string, unknown>): Product => ({
 					id: String(row.id),
 					name: String(row.name),
@@ -243,7 +386,7 @@ class CrmStore {
 			}
 
 			if (Array.isArray(data.notifications)) {
-				this.notifications = data.notifications.map(
+				const serverNotifications = data.notifications.map(
 					(row: Record<string, unknown>): AppNotification => ({
 						id: String(row.id),
 						title: String(row.title ?? ''),
@@ -257,6 +400,17 @@ class CrmStore {
 						orderId: row.order_id ? String(row.order_id) : undefined
 					})
 				);
+				if (mergeOnlyNew) {
+					const knownIds = new Set(
+						this.notifications.map((notification: AppNotification) => notification.id)
+					);
+					const newNotifications = serverNotifications.filter(
+						(notification: AppNotification) => !knownIds.has(notification.id)
+					);
+					this.notifications = [...newNotifications, ...this.notifications].slice(0, 30);
+				} else {
+					this.notifications = serverNotifications;
+				}
 				storageService.saveNotifications($state.snapshot(this.notifications));
 			}
 		} catch (err) {
@@ -363,7 +517,11 @@ class CrmStore {
 	lockSession(): void {
 		this.isLocked = true;
 		this.currentUser = null;
-		this.teamAccessToken = null;
+		this.clearAuthSession();
+		if (this.leadSyncTimer !== null) {
+			window.clearInterval(this.leadSyncTimer);
+			this.leadSyncTimer = null;
+		}
 		storageService.saveLocked(true);
 	}
 
@@ -378,9 +536,13 @@ class CrmStore {
 			const result = await response.json();
 			if (result.success) {
 				this.teamAccessToken = result.accessToken;
+				this.teamRefreshToken =
+					typeof result.refreshToken === 'string' ? result.refreshToken : null;
 				this.unlockSession(result.member.name, result.member.role);
-				await this.loadFromSupabase(result.accessToken);
+				this.saveAuthSession();
+				await this.loadFromSupabase();
 				await this.loadTeamFromSupabase();
+				this.startLeadSync();
 				return true;
 			}
 			if (response.status !== 503) return false;
@@ -416,9 +578,7 @@ class CrmStore {
 	async loadTeamFromSupabase(): Promise<void> {
 		if (!this.teamAccessToken) return;
 		try {
-			const response = await fetch('/api/team', {
-				headers: { Authorization: `Bearer ${this.teamAccessToken}` }
-			});
+			const response = await this.authenticatedFetch('/api/team');
 			const result = await response.json();
 			if (!response.ok || !result.success || !Array.isArray(result.team)) {
 				throw new Error(result.error ?? 'Unable to load team members');
@@ -731,10 +891,9 @@ class CrmStore {
 		if (!target) return;
 		if (this.teamAccessToken) {
 			try {
-				const response = await fetch('/api/orders', {
+				const response = await this.authenticatedFetch('/api/orders', {
 					method: 'DELETE',
 					headers: {
-						Authorization: `Bearer ${this.teamAccessToken}`,
 						'Content-Type': 'application/json'
 					},
 					body: JSON.stringify({ id: orderId })
@@ -880,10 +1039,9 @@ class CrmStore {
 		body: Record<string, unknown>
 	): Promise<void> {
 		if (!this.teamAccessToken) return;
-		const response = await fetch('/api/team', {
+		const response = await this.authenticatedFetch('/api/team', {
 			method,
 			headers: {
-				Authorization: `Bearer ${this.teamAccessToken}`,
 				'Content-Type': 'application/json'
 			},
 			body: JSON.stringify(body)

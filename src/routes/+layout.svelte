@@ -33,7 +33,14 @@
 	<title>{crmStore.t('brand_name')} — {crmStore.t('brand_subtitle')}</title>
 </svelte:head>
 
-{#if crmStore.isLocked}
+{#if !crmStore.hydrated || crmStore.authRestoring}
+	<div class="flex min-h-screen items-center justify-center bg-[#F5F7FB]">
+		<div class="flex flex-col items-center gap-3">
+			<img src={femoraMark} alt="Femora" class="h-16 w-16 object-contain" />
+			<p class="text-sm font-medium text-[#697586]">Femora CRM</p>
+		</div>
+	</div>
+{:else if crmStore.isLocked}
 	<div
 		class="relative flex min-h-screen items-center justify-center overflow-hidden bg-cover bg-center p-4 sm:p-8"
 		style={`background-image: linear-gradient(rgba(6, 28, 28, 0.18), rgba(6, 28, 28, 0.28)), url("${loginBackground}")`}

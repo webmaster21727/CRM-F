@@ -106,20 +106,58 @@ export const GET: RequestHandler = async ({ request }) => {
 		const authorization = await authorizeRequest(request);
 		if (authorization instanceof Response) return authorization;
 		const { supabase } = authorization;
-		const [ordersResult, customersResult, productsResult, notificationsResult] =
-			await Promise.all([
-				supabase.from('orders').select('*').order('created_at', { ascending: false }),
-				supabase.from('customers').select('*').order('created_at', { ascending: false }),
-				supabase.from('products').select('*').order('created_at', { ascending: false }),
+		const url = new URL(request.url);
+		const leadsOnly = url.searchParams.get('mode') === 'leads';
+		const since = url.searchParams.get('since');
+		if (since && Number.isNaN(Date.parse(since))) {
+			return new Response(JSON.stringify({ success: false, error: 'Invalid sync timestamp' }), {
+				status: 400,
+				headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+			});
+		}
+
+		let ordersQuery = supabase.from('orders').select('*');
+		if (leadsOnly && since) ordersQuery = ordersQuery.gte('created_at', since);
+		const ordersResult = await ordersQuery.order('created_at', { ascending: false });
+		if (ordersResult.error) throw new Error(ordersResult.error.message);
+		if (leadsOnly) {
+			const [customersResult, notificationsResult] = await Promise.all([
+				supabase
+					.from('customers')
+					.select('*')
+					.gte('created_at', since ?? '1970-01-01T00:00:00.000Z'),
 				supabase
 					.from('notifications')
 					.select('*')
-					.order('created_at', { ascending: false })
-					.limit(30)
+					.gte('created_at', since ?? '1970-01-01T00:00:00.000Z')
 			]);
+			if (customersResult.error) throw new Error(customersResult.error.message);
+			if (notificationsResult.error) throw new Error(notificationsResult.error.message);
+			return new Response(
+				JSON.stringify({
+					success: true,
+					orders: ordersResult.data ?? [],
+					customers: customersResult.data ?? [],
+					notifications: notificationsResult.data ?? []
+				}),
+				{
+					status: 200,
+					headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+				}
+			);
+		}
+
+		const [customersResult, productsResult, notificationsResult] = await Promise.all([
+			supabase.from('customers').select('*').order('created_at', { ascending: false }),
+			supabase.from('products').select('*').order('created_at', { ascending: false }),
+			supabase
+				.from('notifications')
+				.select('*')
+				.order('created_at', { ascending: false })
+				.limit(30)
+		]);
 
 		for (const result of [
-			ordersResult,
 			customersResult,
 			productsResult,
 			notificationsResult

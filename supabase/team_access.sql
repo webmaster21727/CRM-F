@@ -10,6 +10,10 @@ create table if not exists public.team_members (
 
 alter table public.team_members enable row level security;
 
+grant usage on schema public to authenticated, service_role;
+grant select on public.team_members to authenticated;
+grant all privileges on public.team_members to service_role;
+
 create or replace function public.team_member_role()
 returns text
 language sql
