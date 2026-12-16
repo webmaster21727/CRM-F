@@ -624,9 +624,9 @@
 	message={crmStore.t('confirm_delete_order_msg', { id: deleteTarget?.orderNumber ?? '' })}
 	confirmLabel={crmStore.t('btn_delete')}
 	onCancel={() => (deleteTarget = null)}
-	onConfirm={() => {
+	onConfirm={async () => {
 		if (deleteTarget) {
-			crmStore.deleteOrder(deleteTarget.id);
+			await crmStore.deleteOrder(deleteTarget.id);
 			deleteTarget = null;
 		}
 	}}

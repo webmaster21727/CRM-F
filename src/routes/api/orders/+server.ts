@@ -5,8 +5,8 @@ import { z } from 'zod';
 // CORS headers - allows your Vercel website to call this local CRM API
 const CORS_HEADERS = {
 	'Access-Control-Allow-Origin': '*',
-	'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-	'Access-Control-Allow-Headers': 'Content-Type',
+	'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+	'Access-Control-Allow-Headers': 'Authorization, Content-Type',
 	'Access-Control-Max-Age': '86400'
 } as const;
 
@@ -23,6 +23,42 @@ function getSupabaseAdmin() {
 	return createClient(url, serviceRoleKey, {
 		auth: { persistSession: false, autoRefreshToken: false }
 	});
+}
+
+async function authorizeRequest(request: Request) {
+	const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
+	if (!token) {
+		return new Response(JSON.stringify({ success: false, error: 'Authentication required' }), {
+			status: 401,
+			headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+		});
+	}
+
+	const supabase = getSupabaseAdmin();
+	const { data, error } = await supabase.auth.getUser(token);
+	if (error || !data.user) {
+		return new Response(JSON.stringify({ success: false, error: 'Invalid session' }), {
+			status: 401,
+			headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+		});
+	}
+
+	if (data.user.app_metadata?.role !== 'Admin') {
+		const { data: member, error: memberError } = await supabase
+			.from('team_members')
+			.select('active')
+			.eq('auth_user_id', data.user.id)
+			.maybeSingle();
+		if (memberError) throw new Error(memberError.message);
+		if (!member?.active) {
+			return new Response(JSON.stringify({ success: false, error: 'Access denied' }), {
+				status: 403,
+				headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+			});
+		}
+	}
+
+	return { supabase };
 }
 
 function uid(prefix: string): string {
@@ -65,9 +101,11 @@ export const OPTIONS: RequestHandler = () => {
 	});
 };
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async ({ request }) => {
 	try {
-		const supabase = getSupabaseAdmin();
+		const authorization = await authorizeRequest(request);
+		if (authorization instanceof Response) return authorization;
+		const { supabase } = authorization;
 		const [ordersResult, customersResult, productsResult, notificationsResult] =
 			await Promise.all([
 				supabase.from('orders').select('*').order('created_at', { ascending: false }),
@@ -114,6 +152,54 @@ export const GET: RequestHandler = async () => {
 			{
 				status: 500,
 				headers: { 'Content-Type': 'application/json', ...CORS_HEADERS }
+			}
+		);
+	}
+};
+
+export const DELETE: RequestHandler = async ({ request }) => {
+	try {
+		const authorization = await authorizeRequest(request);
+		if (authorization instanceof Response) return authorization;
+		const { supabase } = authorization;
+
+		const body = await request.json();
+		const orderId = typeof body.id === 'string' ? body.id.trim() : '';
+		if (!orderId) {
+			return new Response(JSON.stringify({ success: false, error: 'Order ID is required' }), {
+				status: 400,
+				headers: { 'Content-Type': 'application/json' }
+			});
+		}
+
+		const { data, error } = await supabase
+			.from('orders')
+			.delete()
+			.eq('id', orderId)
+			.select('id')
+			.maybeSingle();
+		if (error) throw new Error(error.message);
+		if (!data) {
+			return new Response(JSON.stringify({ success: false, error: 'Order not found' }), {
+				status: 404,
+				headers: { 'Content-Type': 'application/json' }
+			});
+		}
+
+		return new Response(JSON.stringify({ success: true }), {
+			status: 200,
+			headers: { 'Content-Type': 'application/json' }
+		});
+	} catch (err) {
+		console.error('CRM order delete API error:', err);
+		return new Response(
+			JSON.stringify({
+				success: false,
+				error: err instanceof Error ? err.message : 'Failed to delete order'
+			}),
+			{
+				status: 500,
+				headers: { 'Content-Type': 'application/json' }
 			}
 		);
 	}

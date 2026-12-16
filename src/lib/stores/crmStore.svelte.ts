@@ -75,7 +75,7 @@ class CrmStore {
 	products = $state<Product[]>(structuredClone(seedProducts));
 	notifications = $state<AppNotification[]>(structuredClone(seedNotifications));
 	settings = $state<CrmSettings>(structuredClone(defaultSettings));
-	isLocked = $state(false);
+	isLocked = $state(true);
 	team = $state<TeamMember[]>([]);
 	currentUser = $state<{ name: string; role: string } | null>(null);
 	teamAccessToken = $state<string | null>(null);
@@ -153,19 +153,22 @@ class CrmStore {
 		this.products = loaded.products;
 		this.notifications = loaded.notifications;
 		this.settings = loaded.settings;
-		this.isLocked = loaded.locked;
+		this.isLocked = true;
+		storageService.saveLocked(true);
 		this.team = loaded.team;
 		this.hydrated = true;
 		document.documentElement.lang = this.settings.general.language;
-		void this.loadFromSupabase();
 	}
 
-	private async loadFromSupabase(): Promise<void> {
+	private async loadFromSupabase(accessToken: string): Promise<void> {
 		try {
-			const response = await fetch('/api/orders');
-			if (!response.ok) return;
+			const response = await fetch('/api/orders', {
+				headers: { Authorization: `Bearer ${accessToken}` }
+			});
 			const data = await response.json();
-			if (!data.success) return;
+			if (!response.ok || !data.success) {
+				throw new Error(data.error ?? 'Unable to load CRM data');
+			}
 
 			if (Array.isArray(data.orders)) {
 				this.orders = data.orders.map((row: Record<string, unknown>): Order => ({
@@ -258,6 +261,11 @@ class CrmStore {
 			}
 		} catch (err) {
 			console.error('Failed to load CRM data from Supabase:', err);
+			this.addToast(
+				'CRM data could not be loaded',
+				'error',
+				err instanceof Error ? err.message : 'Please try again'
+			);
 		}
 	}
 
@@ -361,14 +369,6 @@ class CrmStore {
 
 	async login(username: string, password: string): Promise<boolean> {
 		const cleanUsername = username.trim().toLowerCase();
-		const owner = this.settings.auth;
-		if (
-			cleanUsername === owner.username.trim().toLowerCase() &&
-			password === owner.password
-		) {
-			this.unlockSession(this.settings.admin.name || 'Admin', this.settings.admin.role || 'Admin');
-			return true;
-		}
 		try {
 			const response = await fetch('/api/auth/team-login', {
 				method: 'POST',
@@ -379,11 +379,22 @@ class CrmStore {
 			if (result.success) {
 				this.teamAccessToken = result.accessToken;
 				this.unlockSession(result.member.name, result.member.role);
-				void this.loadTeamFromSupabase();
+				await this.loadFromSupabase(result.accessToken);
+				await this.loadTeamFromSupabase();
 				return true;
 			}
+			if (response.status !== 503) return false;
 		} catch (error) {
-			console.warn('Supabase team login unavailable:', error);
+			console.error('Supabase team login failed:', error);
+			return false;
+		}
+		const owner = this.settings.auth;
+		if (
+			cleanUsername === owner.username.trim().toLowerCase() &&
+			password === owner.password
+		) {
+			this.unlockSession(this.settings.admin.name || 'Admin', this.settings.admin.role || 'Admin');
+			return true;
 		}
 		// Reload team accounts for every login attempt so credentials remain in sync
 		// with localStorage even if the app state was opened in another tab.
@@ -409,20 +420,22 @@ class CrmStore {
 				headers: { Authorization: `Bearer ${this.teamAccessToken}` }
 			});
 			const result = await response.json();
-			if (result.success && Array.isArray(result.team)) {
-				this.team = result.team.map((member: Record<string, unknown>): TeamMember => ({
-					id: String(member.id),
-					name: String(member.name),
-					username: String(member.username),
-					password: '',
-					role: member.role as TeamMember['role'],
-					active: Boolean(member.active),
-					createdAt: String(member.created_at)
-				}));
-				storageService.saveTeam(this.team);
+			if (!response.ok || !result.success || !Array.isArray(result.team)) {
+				throw new Error(result.error ?? 'Unable to load team members');
 			}
+			this.team = result.team.map((member: Record<string, unknown>): TeamMember => ({
+				id: String(member.id),
+				name: String(member.name),
+				username: String(member.username),
+				password: '',
+				role: member.role as TeamMember['role'],
+				active: Boolean(member.active),
+				createdAt: String(member.created_at)
+			}));
+			storageService.saveTeam(this.team);
 		} catch (error) {
-			console.warn('Could not load Supabase team members:', error);
+			console.error('Could not load Supabase team members:', error);
+			this.addToast('Team members could not be loaded', 'error');
 		}
 	}
 
@@ -713,9 +726,33 @@ class CrmStore {
 		);
 	}
 
-	deleteOrder(orderId: string): void {
+	async deleteOrder(orderId: string): Promise<void> {
 		const target = this.orders.find((o) => o.id === orderId);
 		if (!target) return;
+		if (this.teamAccessToken) {
+			try {
+				const response = await fetch('/api/orders', {
+					method: 'DELETE',
+					headers: {
+						Authorization: `Bearer ${this.teamAccessToken}`,
+						'Content-Type': 'application/json'
+					},
+					body: JSON.stringify({ id: orderId })
+				});
+				const result = await response.json();
+				if (!response.ok || !result.success) {
+					throw new Error(result.error ?? 'Order could not be deleted');
+				}
+			} catch (error) {
+				console.error('Order delete failed:', error);
+				this.addToast(
+					'Order was not deleted',
+					'error',
+					error instanceof Error ? error.message : 'Please try again'
+				);
+				return;
+			}
+		}
 		this.orders = this.orders.filter((o) => o.id !== orderId);
 		this.persistOrders();
 		if (this.selectedOrderId === orderId) this.selectedOrderId = null;
@@ -838,17 +875,41 @@ class CrmStore {
 		this.addToast(this.t('toast_product_deleted'), 'info', target.name);
 	}
 
-	addTeamMember(input: Omit<TeamMember, 'id' | 'createdAt' | 'active'>): boolean {
+	private async requestTeamApi(
+		method: 'POST' | 'PATCH' | 'DELETE',
+		body: Record<string, unknown>
+	): Promise<void> {
+		if (!this.teamAccessToken) return;
+		const response = await fetch('/api/team', {
+			method,
+			headers: {
+				Authorization: `Bearer ${this.teamAccessToken}`,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify(body)
+		});
+		const result = await response.json();
+		if (!response.ok || !result.success) {
+			throw new Error(result.error ?? 'Team change could not be saved');
+		}
+		await this.loadTeamFromSupabase();
+	}
+
+	async addTeamMember(input: Omit<TeamMember, 'id' | 'createdAt' | 'active'>): Promise<boolean> {
 		if (this.currentUser?.role === 'Staff') return false;
 		const name = input.name.trim();
 		const username = input.username.trim();
 		if (!name || !username || !input.password) return false;
-		const existingTeam = storageService.loadAll().team;
-		const duplicate = existingTeam.some(
+		const duplicate = this.team.some(
 			(m) => m.username.trim().toLowerCase() === username.toLowerCase()
 		);
 		if (duplicate || username.toLowerCase() === this.settings.auth.username.trim().toLowerCase()) {
 			return false;
+		}
+		if (this.teamAccessToken) {
+			await this.requestTeamApi('POST', { ...input, name, username });
+			this.addToast(this.t('team_added'), 'success');
+			return true;
 		}
 		const member: TeamMember = {
 			id: uid('team'),
@@ -859,30 +920,20 @@ class CrmStore {
 			active: true,
 			createdAt: new Date().toISOString()
 		};
-		this.team = [member, ...existingTeam];
+		this.team = [member, ...this.team];
 		storageService.saveTeam(this.team);
 		this.addToast(this.t('team_added'), 'success');
-		if (this.teamAccessToken) {
-			void fetch('/api/team', {
-				method: 'POST',
-				headers: {
-					Authorization: `Bearer ${this.teamAccessToken}`,
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify(input)
-			}).then(() => this.loadTeamFromSupabase());
-		}
 		return true;
 	}
 
-	updateTeamMember(
+	async updateTeamMember(
 		memberId: string,
 		input: Omit<TeamMember, 'id' | 'createdAt' | 'active'>
-	): boolean {
+	): Promise<boolean> {
 		if (this.currentUser?.role === 'Staff') return false;
 		const name = input.name.trim();
 		const username = input.username.trim();
-		if (!name || !username || !input.password) return false;
+		if (!name || !username || (!this.teamAccessToken && !input.password)) return false;
 		const duplicate = this.team.some(
 			(member) =>
 				member.id !== memberId &&
@@ -894,60 +945,57 @@ class CrmStore {
 		) {
 			return false;
 		}
+		if (this.teamAccessToken) {
+			const { password, ...details } = input;
+			await this.requestTeamApi('PATCH', {
+				id: memberId,
+				...details,
+				name,
+				username,
+				...(password ? { password } : {})
+			});
+			this.addToast(this.t('team_updated'), 'success');
+			return true;
+		}
+		const existing = this.team.find((member) => member.id === memberId);
+		if (!existing) return false;
 		this.team = this.team.map((member) =>
 			member.id === memberId
-				? { ...member, name, username, password: input.password, role: input.role }
+				? {
+						...member,
+						name,
+						username,
+						password: input.password || existing.password,
+						role: input.role
+					}
 				: member
 		);
 		storageService.saveTeam(this.team);
 		this.addToast(this.t('team_updated'), 'success');
-		if (this.teamAccessToken) {
-			void fetch('/api/team', {
-				method: 'PATCH',
-				headers: {
-					Authorization: `Bearer ${this.teamAccessToken}`,
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({ id: memberId, ...input })
-			}).then(() => this.loadTeamFromSupabase());
-		}
 		return true;
 	}
 
-	toggleTeamMember(memberId: string): void {
+	async toggleTeamMember(memberId: string): Promise<void> {
 		if (this.currentUser?.role === 'Staff') return;
-		this.team = this.team.map((member) =>
-			member.id === memberId ? { ...member, active: !member.active } : member
-		);
-		storageService.saveTeam(this.team);
 		const target = this.team.find((member) => member.id === memberId);
-		if (target && this.teamAccessToken) {
-			void fetch('/api/team', {
-				method: 'PATCH',
-				headers: {
-					Authorization: `Bearer ${this.teamAccessToken}`,
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({ id: memberId, active: target.active })
-			});
+		if (!target) return;
+		const active = !target.active;
+		if (this.teamAccessToken) {
+			await this.requestTeamApi('PATCH', { id: memberId, active });
+		} else {
+			this.team = this.team.map((member) =>
+				member.id === memberId ? { ...member, active } : member
+			);
+			storageService.saveTeam(this.team);
 		}
 	}
 
-	deleteTeamMember(memberId: string): void {
+	async deleteTeamMember(memberId: string): Promise<void> {
 		if (this.currentUser?.role === 'Staff') return;
+		if (this.teamAccessToken) await this.requestTeamApi('DELETE', { id: memberId });
 		this.team = this.team.filter((member) => member.id !== memberId);
 		storageService.saveTeam(this.team);
 		this.addToast(this.t('team_deleted'), 'info');
-		if (this.teamAccessToken) {
-			void fetch('/api/team', {
-				method: 'DELETE',
-				headers: {
-					Authorization: `Bearer ${this.teamAccessToken}`,
-					'Content-Type': 'application/json'
-				},
-				body: JSON.stringify({ id: memberId })
-			}).then(() => this.loadTeamFromSupabase());
-		}
 	}
 
 	updateSettings(next: CrmSettings): void {

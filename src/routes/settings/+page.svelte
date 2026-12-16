@@ -507,24 +507,33 @@
 			</div>
 			<button
 				type="button"
-				onclick={() => {
+				onclick={async () => {
 					const input = {
 						name: teamName,
 						username: teamUsername,
 						password: teamPassword,
 						role: teamRole
 					};
-					const saved = editingTeamId
-						? crmStore.updateTeamMember(editingTeamId, input)
-						: crmStore.addTeamMember(input);
-					if (saved) {
-						teamName = '';
-						teamUsername = '';
-						teamPassword = '';
-						teamRole = 'Staff';
-						editingTeamId = null;
-					} else {
-						crmStore.addToast(crmStore.t('team_invalid'), 'error');
+					try {
+						const saved = editingTeamId
+							? await crmStore.updateTeamMember(editingTeamId, input)
+							: await crmStore.addTeamMember(input);
+						if (saved) {
+							teamName = '';
+							teamUsername = '';
+							teamPassword = '';
+							teamRole = 'Staff';
+							editingTeamId = null;
+						} else {
+							crmStore.addToast(crmStore.t('team_invalid'), 'error');
+						}
+					} catch (error) {
+						console.error('Could not save team member:', error);
+						crmStore.addToast(
+							'Team member was not saved',
+							'error',
+							error instanceof Error ? error.message : 'Please try again'
+						);
 					}
 				}}
 				class="mt-3 rounded-xl bg-[#8B1E62] px-4 py-2.5 text-xs font-semibold text-white"
@@ -574,14 +583,36 @@
 								</button>
 								<button
 									type="button"
-									onclick={() => crmStore.toggleTeamMember(member.id)}
+									onclick={async () => {
+										try {
+											await crmStore.toggleTeamMember(member.id);
+										} catch (error) {
+											console.error('Could not update team member:', error);
+											crmStore.addToast(
+												'Team member was not updated',
+												'error',
+												error instanceof Error ? error.message : 'Please try again'
+											);
+										}
+									}}
 									class="rounded-lg border border-[#E5E9F0] px-2.5 py-1.5 text-xs {member.active ? 'text-[#168A55]' : 'text-[#697586]'}"
 								>
 									{member.active ? 'Active' : 'Inactive'}
 								</button>
 								<button
 									type="button"
-									onclick={() => crmStore.deleteTeamMember(member.id)}
+									onclick={async () => {
+										try {
+											await crmStore.deleteTeamMember(member.id);
+										} catch (error) {
+											console.error('Could not delete team member:', error);
+											crmStore.addToast(
+												'Team member was not deleted',
+												'error',
+												error instanceof Error ? error.message : 'Please try again'
+											);
+										}
+									}}
 									class="rounded-lg border border-[#D64545]/20 px-2.5 py-1.5 text-xs text-[#D64545]"
 								>
 									Delete

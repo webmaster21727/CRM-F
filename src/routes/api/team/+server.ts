@@ -125,9 +125,10 @@ export const PATCH: RequestHandler = async ({ request }) => {
 		if (error) return new Response(JSON.stringify({ success: false, error: error.message }), { status: 400 });
 	}
 	if (role) {
-		await auth.supabase.auth.admin.updateUserById(member.auth_user_id, {
+		const { error } = await auth.supabase.auth.admin.updateUserById(member.auth_user_id, {
 			app_metadata: { role }
 		});
+		if (error) return new Response(JSON.stringify({ success: false, error: error.message }), { status: 400 });
 	}
 	return new Response(JSON.stringify({ success: true }));
 };
@@ -146,7 +147,10 @@ export const DELETE: RequestHandler = async ({ request }) => {
 	if (error || !member) {
 		return new Response(JSON.stringify({ success: false, error: error?.message }), { status: 404 });
 	}
-	await auth.supabase.from('team_members').delete().eq('id', id);
+	const { error: deleteError } = await auth.supabase.from('team_members').delete().eq('id', id);
+	if (deleteError) {
+		return new Response(JSON.stringify({ success: false, error: deleteError.message }), { status: 400 });
+	}
 	const { error: authError } = await auth.supabase.auth.admin.deleteUser(member.auth_user_id);
 	if (authError) return new Response(JSON.stringify({ success: false, error: authError.message }), { status: 400 });
 	return new Response(JSON.stringify({ success: true }));

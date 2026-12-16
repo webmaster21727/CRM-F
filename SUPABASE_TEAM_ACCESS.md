@@ -33,16 +33,18 @@ Copy `.env.example` to `.env.local` and set:
 - `SUPABASE_SERVICE_ROLE_KEY`
 
 Never expose `SUPABASE_SERVICE_ROLE_KEY` in browser code or `PUBLIC_*` variables.
+CRM order and customer data is available only after signing in with a Supabase account.
 
 For Vercel, add the same variables in Project Settings -> Environment Variables.
 
 ## 4. Deploy and test
 
 1. Deploy/restart the CRM.
-2. Login with username `admin` and the Supabase Auth password.
+2. Login with username `admin` and the Supabase Auth password. With Supabase configured, the Supabase password is required; the browser's saved local demo accounts are not Supabase accounts.
 3. Open Settings -> Team Access.
 4. Add a member with username, password and role.
 5. Logout and login with that username/password.
-6. Staff users cannot see or manage Team Access.
+6. Members created here are saved in Supabase and can sign in from another computer. Existing local-only demo members need to be added again here.
+7. Staff users cannot see or manage Team Access.
 
-Team API routes verify the logged-in Supabase user and its role before changing team accounts.
+Team API routes verify the logged-in Supabase user and its role before changing team accounts. The CRM asks you to sign in again after a full page reload so the Supabase session is restored.

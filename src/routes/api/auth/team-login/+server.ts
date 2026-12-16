@@ -9,7 +9,7 @@ function getSupabasePublic() {
 		process.env.SUPABASE_KEY;
 
 	if (!url || !anonKey) {
-		throw new Error('Missing SUPABASE_URL or Supabase public key');
+		return null;
 	}
 
 	return createClient(url, anonKey, {
@@ -29,6 +29,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		const supabase = getSupabasePublic();
+		if (!supabase) {
+			return new Response(JSON.stringify({ success: false, error: 'Supabase auth is not configured' }), {
+				status: 503
+			});
+		}
 		const { data, error } = await supabase.auth.signInWithPassword({
 			email: `${username}@femora.local`,
 			password
